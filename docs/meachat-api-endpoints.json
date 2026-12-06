@@ -1,0 +1,81 @@
+{
+  "base_url": "https://app.meachat.com/api/v1",
+  "auth_param": "apiToken",
+  "total_endpoints": 62,
+  "categories": {
+    "whatsapp_messaging": [
+      "/whatsapp/send",
+      "/whatsapp/send/template",
+      "/whatsapp/send/interactive-buttons",
+      "/whatsapp/send/file",
+      "/whatsapp/upload/media",
+      "/whatsapp/broadcast/template/send",
+      "/whatsapp/get/message-status",
+      "/whatsapp/get/conversation"
+    ],
+    "whatsapp_flows_and_templates": [
+      "/whatsapp/get/bot-flow-list",
+      "/whatsapp/trigger-bot",
+      "/whatsapp/get/post-back-list",
+      "/whatsapp/template/list",
+      "/whatsapp/template/create",
+      "/whatsapp/template/status",
+      "/whatsapp/account/connect"
+    ],
+    "whatsapp_subscribers_and_crm": [
+      "/whatsapp/subscriber/list",
+      "/whatsapp/subscriber/get",
+      "/whatsapp/subscriber/create",
+      "/whatsapp/subscriber/update",
+      "/whatsapp/subscriber/delete",
+      "/whatsapp/subscriber/reset/user-input-flow",
+      "/whatsapp/subscriber/chat/assign-to-team-member",
+      "/whatsapp/subscriber/chat/mark-conversation",
+      "/whatsapp/subscriber/chat/automation-status",
+      "/whatsapp/subscriber/chat/assign-custom-fields",
+      "/whatsapp/subscriber/custom-fields/list",
+      "/whatsapp/subscriber/chat/assign-labels",
+      "/whatsapp/subscriber/chat/remove-labels",
+      "/whatsapp/subscriber/sequence/list",
+      "/whatsapp/subscriber/chat/assign-sequence",
+      "/whatsapp/subscriber/chat/remove-sequence",
+      "/whatsapp/subscriber/chat/add-notes",
+      "/whatsapp/subscriber/chat/get-notes",
+      "/whatsapp/subscriber/crm/get",
+      "/whatsapp/subscriber/crm/update"
+    ],
+    "whatsapp_catalog": [
+      "/whatsapp/catalog/list",
+      "/whatsapp/catalog/sync",
+      "/whatsapp/catalog/order/list",
+      "/whatsapp/catalog/order/status-change"
+    ],
+    "labels_and_ai": [
+      "/label/list",
+      "/label/create",
+      "/ai/get_response"
+    ],
+    "user_and_system": [
+      "/user/myInfo",
+      "/user/usage/log",
+      "/user/list",
+      "/user/team-member/list",
+      "/user/create",
+      "/user/update",
+      "/user/logout",
+      "/user/package/list",
+      "/user/module/list",
+      "/user/transaction/list",
+      "/user/get/direct-login-url",
+      "/user/get/direct-login-url/only-new-users",
+      "/user/addon/list",
+      "/user/addon/create",
+      "/user/addon/update",
+      "/user/addon/assign",
+      "/user/addon/assign/list",
+      "/user/addon/assign/update",
+      "/user/addon/assign/credits",
+      "/addon/purchase/delete"
+    ]
+  }
+}
