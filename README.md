@@ -15,7 +15,7 @@
 
 ## التثبيت والبناء السريع
 ```bash
-git clone <your-repo-url> meachat-mcp
+git clone https://github.com/emad-masaud/meachat-mcp.git meachat-mcp
 cd meachat-mcp
 npm install
 npm run build
