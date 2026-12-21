@@ -1,0 +1,41 @@
+{
+  "schema_version": "meachat-blueprint-1.0",
+  "channel": "facebook",
+  "flow_name": "MeaChat Omnichannel Brain Bridge — Facebook Messenger",
+  "trigger": {
+    "type": "messenger_keyword_or_comment_private_reply",
+    "keywords": ["سعر", "تفاصيل", "ابدأ", "start"]
+  },
+  "http_api_connector": {
+    "name": "MeaChat Central Brain",
+    "method": "POST",
+    "url": "{{YOUR_BRAIN_ENDPOINT_URL}}",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer {{YOUR_BRAIN_SECRET}}"
+    },
+    "body_template": {
+      "channel": "facebook",
+      "subscriber_id": "{{subscriber_id}}",
+      "subscriber_name": "{{first_name}}",
+      "user_input": "{{last_user_input}}"
+    },
+    "response_mapping": {
+      "ai_reply_text": "$.reply_text",
+      "ai_cta_label": "$.cta_label",
+      "ai_cta_url": "$.cta_url",
+      "ai_tag": "$.tag_to_assign"
+    }
+  },
+  "nodes": [
+    { "step": 1, "type": "user_input_capture", "save_to": "last_user_input" },
+    { "step": 2, "type": "http_api_call", "connector": "MeaChat Central Brain" },
+    {
+      "step": 3,
+      "type": "messenger_button_template",
+      "text": "{{ai_reply_text}}",
+      "button_label": "{{ai_cta_label}}",
+      "button_url": "{{ai_cta_url}}"
+    }
+  ]
+}
