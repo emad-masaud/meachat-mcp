@@ -8,7 +8,7 @@ const HOST = process.env.MCP_HOST || "127.0.0.1";
 const PORT = Number(process.env.MCP_PORT || 8788);
 const BASE_URL = process.env.MEACHAT_API_BASE || "https://app.meachat.com/api/v1";
 
-function extractUserApiKey(req: http.IncomingMessage): string {
+function extractUserApiKey(req: http.IncomingMessage, url: URL): string {
   const auth = req.headers.authorization || "";
   if (typeof auth === "string" && auth.toLowerCase().startsWith("bearer ")) {
     return auth.slice(7).trim();
@@ -16,6 +16,10 @@ function extractUserApiKey(req: http.IncomingMessage): string {
   const headerKey = req.headers["x-api-key"] || req.headers["x-meachat-api-key"];
   if (typeof headerKey === "string" && headerKey.trim()) {
     return headerKey.trim();
+  }
+  const queryKey = url.searchParams.get("token") || url.searchParams.get("api_key") || url.searchParams.get("apiToken") || "";
+  if (queryKey.trim()) {
+    return queryKey.trim();
   }
   return "";
 }
@@ -105,33 +109,27 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method !== "POST") {
-    res.writeHead(405, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Method not allowed. Use POST /mcp for stateless MCP calls." }));
-    return;
-  }
-
-  const apiKey = extractUserApiKey(req);
-  if (!apiKey) {
-    res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" });
+  if (req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(
       JSON.stringify({
-        jsonrpc: "2.0",
-        id: null,
-        error: {
-          code: -32001,
-          message:
-            "Missing MeaChat API key. Pass Authorization: Bearer <YOUR_MEACHAT_API_KEY> (get it from https://app.meachat.com/api/developer/console).",
-        },
+        name: "meachat-mcp",
+        version: "1.1.0",
+        protocol: "2025-03-26",
+        transport: "streamable-http",
+        tools: 22,
+        endpoint: "https://mcp.meachat.com/mcp",
+        auth: "Pass your MeaChat API key via Authorization: Bearer <KEY> or ?token=<KEY>",
       })
     );
     return;
   }
 
-  const phoneNumberId =
-    typeof req.headers["x-phone-number-id"] === "string"
-      ? req.headers["x-phone-number-id"].trim()
-      : undefined;
+  if (req.method !== "POST") {
+    res.writeHead(405, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Method not allowed. Use POST /mcp for stateless MCP calls." }));
+    return;
+  }
 
   let body: unknown;
   try {
@@ -142,9 +140,38 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  const rpcMethod = typeof (body as any)?.method === "string" ? (body as any).method : "";
+  const isDiscoveryOnly =
+    rpcMethod === "initialize" ||
+    rpcMethod === "notifications/initialized" ||
+    rpcMethod === "tools/list" ||
+    rpcMethod === "ping";
+
+  const apiKey = extractUserApiKey(req, url);
+  if (!apiKey && !isDiscoveryOnly) {
+    res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: (body as any)?.id ?? null,
+        error: {
+          code: -32001,
+          message:
+            "Missing MeaChat API key. Pass Authorization: Bearer <YOUR_MEACHAT_API_KEY> or ?token=<YOUR_MEACHAT_API_KEY> (get it from https://app.meachat.com/api/developer/console).",
+        },
+      })
+    );
+    return;
+  }
+
+  const phoneNumberId =
+    (typeof req.headers["x-phone-number-id"] === "string" ? req.headers["x-phone-number-id"].trim() : "") ||
+    url.searchParams.get("phone_number_id")?.trim() ||
+    undefined;
+
   try {
     const client = new MeaChatClient({
-      apiKey,
+      apiKey: apiKey || "__discovery_only__",
       baseUrl: BASE_URL,
       defaultPhoneNumberId: phoneNumberId,
     });
