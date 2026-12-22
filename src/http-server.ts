@@ -8,6 +8,26 @@ const HOST = process.env.MCP_HOST || "127.0.0.1";
 const PORT = Number(process.env.MCP_PORT || 8788);
 const BASE_URL = process.env.MEACHAT_API_BASE || "https://app.meachat.com/api/v1";
 
+const MEACHAT_SQUARE_ICON_SVG = `<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="512" height="512" fill="#180C39"/>
+<g transform="translate(86, 136) scale(0.81)">
+<path d="M333.413 117.752L265.819 235.501H318.224C335.692 235.501 350.122 226.385 359.236 212.711L360.755 210.432L413.919 117.752H333.413Z" fill="#FFB62F"/>
+<path d="M268.098 0L200.504 117.749L132.91 235.498H212.656L280.25 117.749H333.413L401.767 0H268.098Z" fill="url(#p0)"/>
+<path d="M238.478 52.4174L215.693 0H135.188L67.5941 117.749L0 235.498H79.7458L147.34 117.749L185.314 52.4174H238.478Z" fill="url(#p1)"/>
+<circle cx="154.176" cy="280.325" r="15.19" fill="#C400EB"/>
+<circle cx="206.581" cy="280.325" r="15.19" fill="#FF4E4C"/>
+<circle cx="258.984" cy="280.325" r="15.19" fill="#FFB62F"/>
+</g>
+<defs>
+<linearGradient id="p0" x1="337.388" y1="-8.06165" x2="196.564" y2="245.075" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF4E4C"/><stop offset="1" stop-color="#FFB62F"/>
+</linearGradient>
+<linearGradient id="p1" x1="197.93" y1="7.39086" x2="54.9188" y2="250.055" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C400EB"/><stop offset="1" stop-color="#FF3C53"/>
+</linearGradient>
+</defs>
+</svg>`;
+
 function extractUserApiKey(req: http.IncomingMessage, url: URL): string {
   const auth = req.headers.authorization || "";
   if (typeof auth === "string" && auth.toLowerCase().startsWith("bearer ")) {
@@ -68,6 +88,20 @@ const server = http.createServer(async (req, res) => {
   }
 
   const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
+
+  if (
+    (url.pathname === "/favicon.svg" ||
+      url.pathname === "/favicon.ico" ||
+      url.pathname === "/icon.svg") &&
+    req.method === "GET"
+  ) {
+    res.writeHead(200, {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=86400",
+    });
+    res.end(MEACHAT_SQUARE_ICON_SVG);
+    return;
+  }
 
   if (url.pathname === "/health" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
