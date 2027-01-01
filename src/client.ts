@@ -4,6 +4,8 @@ export interface MeaChatConfig {
   defaultPhoneNumberId?: string;
 }
 
+export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+
 export class MeaChatClient {
   private readonly apiKey: string;
   private readonly baseUrl: string;
@@ -30,29 +32,43 @@ export class MeaChatClient {
     return id;
   }
 
-  public async postForm<T = unknown>(
+  public async request<T = unknown>(
+    method: HttpMethod,
     path: string,
     params: Record<string, string | number | boolean | undefined> = {}
   ): Promise<T> {
-    const body = new URLSearchParams();
-    body.set("apiToken", this.apiKey);
+    const cleanPath = path.startsWith("/") ? path : `/${path}`;
+    const searchParams = new URLSearchParams();
+    const jsonBody: Record<string, string | number | boolean> = {};
 
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== null && String(value) !== "") {
-        body.set(key, String(value));
+        searchParams.set(key, String(value));
+        jsonBody[key] = value;
       }
     }
 
-    const url = `${this.baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: body.toString(),
-    });
+    let url = `${this.baseUrl}${cleanPath}`;
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${this.apiKey}`,
+      "User-Agent": "MeaChat-MCP/2.0",
+    };
 
+    const init: RequestInit = { method, headers };
+
+    if (method === "GET" || method === "DELETE") {
+      const qs = searchParams.toString();
+      if (qs) url += (url.includes("?") ? "&" : "?") + qs;
+    } else if (method === "PATCH" || method === "PUT") {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(jsonBody);
+    } else {
+      headers["Content-Type"] = "application/x-www-form-urlencoded";
+      init.body = searchParams.toString();
+    }
+
+    const response = await fetch(url, init);
     const rawText = await response.text();
     let parsed: unknown;
     try {
@@ -63,12 +79,33 @@ export class MeaChatClient {
 
     if (!response.ok) {
       throw new Error(
-        `MeaChat API HTTP ${response.status} on ${path}: ${
+        `MeaChat API HTTP ${response.status} on ${method} ${cleanPath}: ${
           typeof parsed === "string" ? parsed : JSON.stringify(parsed)
         }`
       );
     }
 
     return parsed as T;
+  }
+
+  public get<T = unknown>(
+    path: string,
+    params: Record<string, string | number | boolean | undefined> = {}
+  ): Promise<T> {
+    return this.request<T>("GET", path, params);
+  }
+
+  public postForm<T = unknown>(
+    path: string,
+    params: Record<string, string | number | boolean | undefined> = {}
+  ): Promise<T> {
+    return this.request<T>("POST", path, params);
+  }
+
+  public patch<T = unknown>(
+    path: string,
+    params: Record<string, string | number | boolean | undefined> = {}
+  ): Promise<T> {
+    return this.request<T>("PATCH", path, params);
   }
 }

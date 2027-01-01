@@ -29,7 +29,7 @@ function fail(err: unknown) {
 export function createMeaChatMcpServer(client: MeaChatClient): McpServer {
   const server = new McpServer({
     name: "meachat-mcp",
-    version: "1.1.0",
+    version: "2.0.0",
   });
 
 // ============================================================================
@@ -42,7 +42,7 @@ server.tool(
   {},
   async () => {
     try {
-      return ok(await client.postForm("/user/myInfo"));
+      return ok(await client.get("/user/my-info/get"));
     } catch (e) {
       return fail(e);
     }
@@ -55,7 +55,7 @@ server.tool(
   {},
   async () => {
     try {
-      return ok(await client.postForm("/user/usage/log"));
+      return ok(await client.get("/user/usage/log/get"));
     } catch (e) {
       return fail(e);
     }
@@ -72,7 +72,7 @@ server.tool(
   },
   async ({ id, limit, offset }) => {
     try {
-      return ok(await client.postForm("/user/list", { id, limit, offset }));
+      return ok(await client.get("/user/list/get", { id, limit, offset }));
     } catch (e) {
       return fail(e);
     }
@@ -87,7 +87,7 @@ server.tool(
   },
   async ({ package_type }) => {
     try {
-      return ok(await client.postForm("/user/package/list", { package_type }));
+      return ok(await client.get("/user/package/list/get", { package_type }));
     } catch (e) {
       return fail(e);
     }
@@ -100,7 +100,7 @@ server.tool(
   {},
   async () => {
     try {
-      return ok(await client.postForm("/user/team-member/list"));
+      return ok(await client.get("/user/team-member/list/get"));
     } catch (e) {
       return fail(e);
     }
@@ -123,7 +123,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/send", {
+        await client.postForm("/whatsapp/message/send", {
           phone_number_id: pid,
           phone_number,
           message,
@@ -159,7 +159,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/send/interactive-buttons", {
+        await client.postForm("/whatsapp/message/interactive-buttons/send", {
           phone_number_id: pid,
           phone_number,
           message,
@@ -187,7 +187,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/send/template", {
+        await client.postForm("/whatsapp/message/template/send", {
           phone_number_id: pid,
           phone_number,
           template_id,
@@ -215,7 +215,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/send/file", {
+        await client.postForm("/whatsapp/message/file/send", {
           phone_number_id: pid,
           phone_number,
           media_type,
@@ -243,7 +243,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/get/conversation", {
+        await client.get("/whatsapp/conversation/get", {
           phone_number_id: pid,
           phone_number,
           limit,
@@ -264,7 +264,7 @@ server.tool(
   },
   async ({ wa_message_id }) => {
     try {
-      return ok(await client.postForm("/whatsapp/get/message-status", { wa_message_id }));
+      return ok(await client.get("/whatsapp/message/status/get", { wa_message_id }));
     } catch (e) {
       return fail(e);
     }
@@ -284,7 +284,7 @@ server.tool(
   async ({ phone_number_id }) => {
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
-      return ok(await client.postForm("/whatsapp/get/bot-flow-list", { phone_number_id: pid }));
+      return ok(await client.get("/whatsapp/bot/flow/list/get", { phone_number_id: pid }));
     } catch (e) {
       return fail(e);
     }
@@ -303,7 +303,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/trigger-bot", {
+        await client.postForm("/whatsapp/bot/flow/trigger", {
           phone_number_id: pid,
           phone_number,
           bot_flow_unique_id,
@@ -324,7 +324,7 @@ server.tool(
   async ({ phone_number_id }) => {
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
-      return ok(await client.postForm("/whatsapp/template/list", { phone_number_id: pid }));
+      return ok(await client.get("/whatsapp/template/list/get", { phone_number_id: pid }));
     } catch (e) {
       return fail(e);
     }
@@ -348,7 +348,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/subscriber/list", {
+        await client.get("/whatsapp/subscriber/list/get", {
           phone_number_id: pid,
           limit,
           offset,
@@ -372,7 +372,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/subscriber/get", {
+        await client.get("/whatsapp/subscriber/get", {
           phone_number_id: pid,
           phone_number,
         })
@@ -413,7 +413,7 @@ server.tool(
   {},
   async () => {
     try {
-      return ok(await client.postForm("/label/list"));
+      return ok(await client.get("/whatsapp/label/list/get"));
     } catch (e) {
       return fail(e);
     }
@@ -432,7 +432,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/subscriber/chat/assign-labels", {
+        await client.patch("/whatsapp/subscriber/chat/labels/assign", {
           phone_number_id: pid,
           phone_number,
           label_ids,
@@ -456,7 +456,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/subscriber/chat/add-notes", {
+        await client.postForm("/whatsapp/subscriber/chat/notes/create", {
           phone_number_id: pid,
           phone_number,
           note,
@@ -481,7 +481,7 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(
-        await client.postForm("/whatsapp/subscriber/chat/automation-status", {
+        await client.patch("/whatsapp/subscriber/chat/automation-status/update", {
           phone_number_id: pid,
           phone_number,
           bot_status,
@@ -507,7 +507,7 @@ server.tool(
   async ({ phone_number_id }) => {
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
-      return ok(await client.postForm("/whatsapp/catalog/order/list", { phone_number_id: pid }));
+      return ok(await client.get("/whatsapp/catalog/order/list/get", { phone_number_id: pid }));
     } catch (e) {
       return fail(e);
     }

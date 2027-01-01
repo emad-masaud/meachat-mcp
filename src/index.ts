@@ -4,7 +4,7 @@ import { MeaChatClient } from "./client.js";
 import { createMeaChatMcpServer } from "./tools.js";
 
 const apiKey = process.env.MEACHAT_API_KEY || "";
-const baseUrl = process.env.MEACHAT_API_BASE || "https://app.meachat.com/api/v1";
+const baseUrl = process.env.MEACHAT_API_BASE || "https://app.meachat.com/api/v2";
 const defaultPhoneNumberId = process.env.MEACHAT_PHONE_NUMBER_ID || "";
 
 const client = new MeaChatClient({

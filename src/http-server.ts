@@ -6,7 +6,7 @@ import { createMeaChatMcpServer } from "./tools.js";
 
 const HOST = process.env.MCP_HOST || "127.0.0.1";
 const PORT = Number(process.env.MCP_PORT || 8788);
-const BASE_URL = process.env.MEACHAT_API_BASE || "https://app.meachat.com/api/v1";
+const BASE_URL = process.env.MEACHAT_API_BASE || "https://app.meachat.com/api/v2";
 
 const MEACHAT_SQUARE_ICON_SVG = `<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
 <rect width="512" height="512" fill="#180C39"/>
@@ -109,7 +109,7 @@ const server = http.createServer(async (req, res) => {
       JSON.stringify({
         ok: true,
         service: "meachat-remote-mcp",
-        version: "1.1.0",
+        version: "2.0.0",
         mode: "stateless-multi-tenant",
         tools: 22,
         endpoint: "/mcp",
@@ -128,7 +128,7 @@ const server = http.createServer(async (req, res) => {
           auth: "Send your personal MeaChat API key via header: Authorization: Bearer <YOUR_MEACHAT_API_KEY>",
           optional_header: "x-phone-number-id: <YOUR_WHATSAPP_PHONE_NUMBER_ID>",
           developer_console: "https://app.meachat.com/api/developer/console",
-          privacy: "Stateless gateway — member API keys are forwarded directly to app.meachat.com/api/v1 and never stored.",
+          privacy: "Stateless gateway — member API keys are forwarded directly to app.meachat.com/api/v2 via Bearer auth and never stored.",
         },
         null,
         2
@@ -148,7 +148,7 @@ const server = http.createServer(async (req, res) => {
     res.end(
       JSON.stringify({
         name: "meachat-mcp",
-        version: "1.1.0",
+        version: "2.0.0",
         protocol: "2025-03-26",
         transport: "streamable-http",
         tools: 22,
