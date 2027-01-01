@@ -22,6 +22,10 @@ export class MeaChatClient {
     this.defaultPhoneNumberId = config.defaultPhoneNumberId?.trim() || undefined;
   }
 
+  public getApiKeyForInternalRelay(): string {
+    return this.apiKey;
+  }
+
   public resolvePhoneNumberId(provided?: string): string {
     const id = provided?.trim() || this.defaultPhoneNumberId;
     if (!id) {

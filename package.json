@@ -1,6 +1,6 @@
 {
   "name": "@meachat/mcp-server",
-  "version": "1.1.0",
+  "version": "2.1.0",
   "description": "Official Model Context Protocol (MCP) server for MeaChat (مياشات) — connect WhatsApp Cloud API, Flow Builder, CRM, Subscribers, Catalog, and System APIs directly to Antigravity and any MCP client.",
   "type": "module",
   "main": "dist/index.js",

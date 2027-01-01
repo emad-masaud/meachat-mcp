@@ -5,13 +5,13 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMeaChatMcpServer } from "../dist/tools.js";
 import { MeaChatClient } from "../dist/client.js";
 
-test("meachat-mcp exposes >= 22 tools with valid schemas", async () => {
+test("meachat-mcp exposes >= 25 tools with valid schemas", async () => {
   const dummyClient = new MeaChatClient({
     apiKey: "test-key",
-    baseUrl: "https://example.invalid/api/v1",
+    baseUrl: "https://example.invalid/api/v2",
   });
   const server = createMeaChatMcpServer(dummyClient);
-  const client = new Client({ name: "smoke-test", version: "1.0.0" });
+  const client = new Client({ name: "smoke-test", version: "2.1.0" });
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([
@@ -21,7 +21,7 @@ test("meachat-mcp exposes >= 22 tools with valid schemas", async () => {
 
   try {
     const { tools } = await client.listTools();
-    assert.ok(tools.length >= 22, `Expected >= 22 tools, got ${tools.length}`);
+    assert.ok(tools.length >= 25, `Expected >= 25 tools, got ${tools.length}`);
 
     const names = new Set();
     for (const tool of tools) {

@@ -1,6 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { MeaChatClient } from "./client.js";
+import {
+  deriveTenantHook,
+  listOmnichannelEvents,
+  recordOmnichannelEvent,
+} from "./relay.js";
 
 function ok(data: unknown) {
   return {
@@ -29,7 +34,7 @@ function fail(err: unknown) {
 export function createMeaChatMcpServer(client: MeaChatClient): McpServer {
   const server = new McpServer({
     name: "meachat-mcp",
-    version: "2.0.0",
+    version: "2.1.0",
   });
 
 // ============================================================================
@@ -508,6 +513,110 @@ server.tool(
     try {
       const pid = client.resolvePhoneNumberId(phone_number_id);
       return ok(await client.get("/whatsapp/catalog/order/list/get", { phone_number_id: pid }));
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+// ============================================================================
+// 6. Omnichannel Webhook Relay & Channel Simulation (Meta IG/FB, Telegram, Webchat)
+// ============================================================================
+
+server.tool(
+  "meachat_get_omnichannel_webhook_url",
+  "Get your personal isolated Omnichannel Webhook URL to receive Instagram, Facebook Messenger, Telegram, Webchat, and WhatsApp Flow Builder events directly inside MCP (zero API key storage).",
+  {},
+  async () => {
+    try {
+      const { hookId, webhookUrl } = deriveTenantHook(client.getApiKeyForInternalRelay());
+      return ok({
+        ok: true,
+        hook_id: hookId,
+        webhook_url: webhookUrl,
+        supported_channels: ["instagram", "facebook", "telegram", "webchat", "whatsapp"],
+        setup_instructions:
+          "Add an HTTP API (POST JSON) block inside MeaChat Flow Builder (مصمّم المسارات) on Get Started, No Match, Comment-to-DM, or Lead nodes pointing to webhook_url.",
+        sample_payload: {
+          source: "meachat_flow_builder",
+          channel: "instagram",
+          event: "lead",
+          bot_id: "{{bot_id}}",
+          subscriber_id: "{{subscriber_id}}",
+          subscriber_name: "{{first_name}}",
+          username_or_phone: "{{phone_or_username}}",
+          last_message: "{{last_user_input}}",
+          label: "{{assigned_label}}",
+        },
+      });
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+server.tool(
+  "meachat_get_omnichannel_events",
+  "Read recent inbound Omnichannel Webhook events captured from Instagram, Facebook Messenger, Telegram, Webchat, or WhatsApp Flow Builder.",
+  {
+    channel: z
+      .enum(["whatsapp", "instagram", "facebook", "telegram", "webchat", "other"])
+      .optional()
+      .describe("Optional channel filter"),
+    event: z.string().optional().describe("Optional event filter (e.g. lead, no_match, comment_dm, handoff)"),
+    limit: z.number().int().min(1).max(100).default(25).describe("Maximum events to return"),
+  },
+  async ({ channel, event, limit }) => {
+    try {
+      const result = listOmnichannelEvents(client.getApiKeyForInternalRelay(), {
+        channel,
+        event,
+        limit,
+      });
+      return ok({ ok: true, ...result });
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+server.tool(
+  "meachat_simulate_omnichannel_event",
+  "Simulate an inbound Instagram, Facebook Messenger, Telegram, Webchat, or WhatsApp Flow Builder event in your isolated Omnichannel Webhook Relay for end-to-end testing.",
+  {
+    channel: z
+      .enum(["instagram", "facebook", "telegram", "webchat", "whatsapp"])
+      .describe("Channel to simulate"),
+    event: z
+      .string()
+      .default("lead")
+      .describe("Event type (e.g. lead, no_match, comment_dm, handoff, start)"),
+    subscriber_name: z.string().default("عميل تجريبي").describe("Simulated customer name"),
+    username_or_phone: z.string().default("@test_customer").describe("Simulated handle or phone"),
+    last_message: z.string().default("بكم الباقة وكيف أربط المتجر؟").describe("Simulated customer message"),
+    label: z.string().optional().describe("Optional CRM label"),
+  },
+  async ({ channel, event, subscriber_name, username_or_phone, last_message, label }) => {
+    try {
+      const { hookId } = deriveTenantHook(client.getApiKeyForInternalRelay());
+      const recorded = recordOmnichannelEvent(
+        hookId,
+        {
+          source: "meachat_mcp_simulator",
+          channel,
+          event,
+          subscriber_name,
+          username_or_phone,
+          last_message,
+          label: label || event,
+        },
+        true
+      );
+      return ok({
+        ok: true,
+        message: "Simulated omnichannel event recorded. Fetch it via meachat_get_omnichannel_events.",
+        recorded,
+      });
     } catch (e) {
       return fail(e);
     }

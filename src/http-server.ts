@@ -3,6 +3,8 @@ import http from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { MeaChatClient } from "./client.js";
 import { createMeaChatMcpServer } from "./tools.js";
+import { recordOmnichannelEvent, verifyTenantHookSecret } from "./relay.js";
+import { checkBlueprintRateLimit, generateFlowBlueprint } from "./flow-blueprint.js";
 
 const HOST = process.env.MCP_HOST || "127.0.0.1";
 const PORT = Number(process.env.MCP_PORT || 8788);
@@ -44,29 +46,58 @@ function extractUserApiKey(req: http.IncomingMessage, url: URL): string {
   return "";
 }
 
-function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+function readRawBody(req: http.IncomingMessage, maxBytes = 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
     req.on("data", (chunk: Buffer) => {
       total += chunk.length;
-      if (total > 1024 * 1024) {
+      if (total > maxBytes) {
         reject(new Error("Payload too large"));
         req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("end", () => {
-      if (chunks.length === 0) return resolve(undefined);
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch (err) {
-        reject(err);
-      }
-    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
+}
+
+async function readJsonBody(req: http.IncomingMessage, maxBytes = 1024 * 1024): Promise<unknown> {
+  const raw = await readRawBody(req, maxBytes);
+  if (!raw.trim()) return undefined;
+  return JSON.parse(raw);
+}
+
+async function readFlexiblePayload(req: http.IncomingMessage, url: URL): Promise<Record<string, unknown>> {
+  const raw = await readRawBody(req, 64 * 1024);
+  const ct = String(req.headers["content-type"] || "").toLowerCase();
+  let payload: Record<string, unknown> = {};
+  if (raw.trim()) {
+    if (ct.includes("application/x-www-form-urlencoded")) {
+      payload = Object.fromEntries(new URLSearchParams(raw).entries());
+    } else {
+      try {
+        const parsed = JSON.parse(raw);
+        payload = typeof parsed === "object" && parsed !== null ? parsed : { raw: parsed };
+      } catch {
+        payload = { raw };
+      }
+    }
+  }
+  for (const [k, v] of url.searchParams.entries()) {
+    if (k !== "secret" && !(k in payload)) payload[k] = v;
+  }
+  return payload;
+}
+
+function getClientIp(req: http.IncomingMessage): string {
+  const cf = req.headers["cf-connecting-ip"];
+  if (typeof cf === "string" && cf.trim()) return cf.trim();
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
+  return req.socket.remoteAddress || "unknown";
 }
 
 function setCorsHeaders(res: http.ServerResponse) {
@@ -74,7 +105,7 @@ function setCorsHeaders(res: http.ServerResponse) {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, x-api-key, x-meachat-api-key, x-phone-number-id, mcp-session-id"
+    "Content-Type, Authorization, x-api-key, x-meachat-api-key, x-phone-number-id, x-hook-secret, mcp-session-id"
   );
 }
 
@@ -109,12 +140,92 @@ const server = http.createServer(async (req, res) => {
       JSON.stringify({
         ok: true,
         service: "meachat-remote-mcp",
-        version: "2.0.0",
+        version: "2.1.0",
         mode: "stateless-multi-tenant",
-        tools: 22,
+        tools: 25,
         endpoint: "/mcp",
+        features: ["mcp-api-v2", "omnichannel-webhook-relay", "openrouter-flow-blueprint"],
       })
     );
+    return;
+  }
+
+  // Multi-Tenant Omnichannel Webhook Relay: POST /hook/<24-hex-hookId>?secret=<32-hex>
+  if (url.pathname.startsWith("/hook/")) {
+    if (req.method !== "POST") {
+      res.writeHead(405, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Method not allowed. Send POST JSON from MeaChat Flow Builder." }));
+      return;
+    }
+    const hookId = url.pathname.slice("/hook/".length).replace(/\/+$/, "");
+    const secret =
+      url.searchParams.get("secret") ||
+      (typeof req.headers["x-hook-secret"] === "string" ? req.headers["x-hook-secret"] : "");
+
+    if (!verifyTenantHookSecret(hookId, secret)) {
+      res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid webhook hook ID or secret." }));
+      return;
+    }
+
+    try {
+      const payload = await readFlexiblePayload(req, url);
+      const recorded = recordOmnichannelEvent(hookId, payload, false);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          id: recorded.id,
+          channel: recorded.channel,
+          event: recorded.event,
+          received_at: recorded.received_at,
+        })
+      );
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Invalid payload" }));
+    }
+    return;
+  }
+
+  // AI Smart Flow Builder Blueprint Generator (powered by OpenRouter)
+  if (url.pathname === "/api/flow-blueprint") {
+    if (req.method !== "POST") {
+      res.writeHead(405, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Use POST /api/flow-blueprint" }));
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const rate = checkBlueprintRateLimit(ip);
+    if (!rate.allowed) {
+      res.writeHead(429, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Retry-After": String(rate.retryAfterSec),
+      });
+      res.end(JSON.stringify({ ok: false, error: "Rate limit exceeded. Try again in a few minutes." }));
+      return;
+    }
+
+    try {
+      const body = (await readJsonBody(req, 32 * 1024)) as any;
+      if (!body || typeof body !== "object") {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "Invalid JSON body." }));
+        return;
+      }
+      const result = await generateFlowBlueprint(body);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: true, ...result }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          ok: false,
+          error: err instanceof Error ? err.message : "Failed to generate flow blueprint.",
+        })
+      );
+    }
     return;
   }
 
@@ -124,9 +235,13 @@ const server = http.createServer(async (req, res) => {
       JSON.stringify(
         {
           name: "MeaChat Official Remote MCP Server (مياشات)",
+          version: "2.1.0",
           endpoint: "https://mcp.meachat.com/mcp",
+          tools: 25,
           auth: "Send your personal MeaChat API key via header: Authorization: Bearer <YOUR_MEACHAT_API_KEY>",
           optional_header: "x-phone-number-id: <YOUR_WHATSAPP_PHONE_NUMBER_ID>",
+          omnichannel_relay: "Call meachat_get_omnichannel_webhook_url inside MCP to obtain your isolated Meta/Telegram/Webchat webhook URL.",
+          flow_blueprint_api: "POST https://mcp.meachat.com/api/flow-blueprint",
           developer_console: "https://app.meachat.com/api/developer/console",
           privacy: "Stateless gateway — member API keys are forwarded directly to app.meachat.com/api/v2 via Bearer auth and never stored.",
         },
@@ -148,10 +263,10 @@ const server = http.createServer(async (req, res) => {
     res.end(
       JSON.stringify({
         name: "meachat-mcp",
-        version: "2.0.0",
+        version: "2.1.0",
         protocol: "2025-03-26",
         transport: "streamable-http",
-        tools: 22,
+        tools: 25,
         endpoint: "https://mcp.meachat.com/mcp",
         auth: "Pass your MeaChat API key via Authorization: Bearer <KEY> or ?token=<KEY>",
       })
