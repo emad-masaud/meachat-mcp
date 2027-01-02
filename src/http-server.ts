@@ -7,6 +7,7 @@ import { recordOmnichannelEvent, verifyTenantHookSecret } from "./relay.js";
 import { checkBlueprintRateLimit, generateFlowBlueprint } from "./flow-blueprint.js";
 import { checkMarketSearchRateLimit, runMeaMartMarketSearch } from "./market-search.js";
 import { getMarketTrends } from "./market-trends.js";
+import { checkStoreAuditRateLimit, runMeaChatStoreAudit } from "./store-audit.js";
 
 const HOST = process.env.MCP_HOST || "127.0.0.1";
 const PORT = Number(process.env.MCP_PORT || 8788);
@@ -186,6 +187,42 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Invalid payload" }));
+    }
+    return;
+  }
+
+  // MeaChat Free AI WhatsApp & Conversion Rate Audit Lead Magnet (OpenRouter + DigitalOcean)
+  if (url.pathname === "/api/store-audit") {
+    if (req.method !== "POST") {
+      res.writeHead(405, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Use POST /api/store-audit" }));
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const rate = checkStoreAuditRateLimit(ip);
+    if (!rate.allowed) {
+      res.writeHead(429, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Retry-After": String(rate.retryAfterSec),
+      });
+      res.end(JSON.stringify({ ok: false, error: "Rate limit exceeded. Try again shortly." }));
+      return;
+    }
+
+    try {
+      const body = (await readJsonBody(req, 16 * 1024)) as any;
+      const result = await runMeaChatStoreAudit(body || {});
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          ok: false,
+          error: err instanceof Error ? err.message : "Store audit failed.",
+        })
+      );
     }
     return;
   }
