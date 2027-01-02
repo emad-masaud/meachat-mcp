@@ -6,6 +6,7 @@ import { createMeaChatMcpServer } from "./tools.js";
 import { recordOmnichannelEvent, verifyTenantHookSecret } from "./relay.js";
 import { checkBlueprintRateLimit, generateFlowBlueprint } from "./flow-blueprint.js";
 import { checkMarketSearchRateLimit, runMeaMartMarketSearch } from "./market-search.js";
+import { getMarketTrends } from "./market-trends.js";
 
 const HOST = process.env.MCP_HOST || "127.0.0.1";
 const PORT = Number(process.env.MCP_PORT || 8788);
@@ -186,6 +187,20 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Invalid payload" }));
     }
+    return;
+  }
+
+  // MeaMart Global Live Search Trends (Most searched products, where, when, buy vs rent)
+  if (url.pathname === "/api/meamart-market-trends") {
+    const country = url.searchParams.get("country") || "ALL";
+    const category = url.searchParams.get("category") || "all";
+    const limit = Number(url.searchParams.get("limit") || 12);
+    const data = getMarketTrends({ country, category, limit });
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=30",
+    });
+    res.end(JSON.stringify(data));
     return;
   }
 

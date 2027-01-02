@@ -1,3 +1,5 @@
+import { recordMarketSearchTrend } from "./market-trends.js";
+
 export interface MarketSearchRequest {
   query: string;
   country?: string;
@@ -1113,6 +1115,17 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
   const cacheKey = `v3|${country.code}|${listingType}|${category}|${city.toLowerCase()}|${query.toLowerCase()}|${includeValuation ? 1 : 0}`;
   const hit = searchCache.get(cacheKey);
   if (hit && hit.expires > Date.now()) {
+    recordMarketSearchTrend({
+      query,
+      country: country.code,
+      city: city || country.nameAr,
+      category,
+      listing_type: listingType,
+      currency: country.currency,
+      fair_price: hit.data.valuation?.fair_market ?? null,
+      price_unit_ar: hit.data.valuation?.price_unit_ar,
+      price_unit_en: hit.data.valuation?.price_unit_en,
+    });
     return { ...hit.data, cached: true };
   }
 
@@ -1311,6 +1324,18 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
     results: cards,
     valuation,
   };
+
+  recordMarketSearchTrend({
+    query,
+    country: country.code,
+    city: city || country.nameAr,
+    category,
+    listing_type: listingType,
+    currency: country.currency,
+    fair_price: valuation?.fair_market ?? null,
+    price_unit_ar: valuation?.price_unit_ar,
+    price_unit_en: valuation?.price_unit_en,
+  });
 
   searchCache.set(cacheKey, { expires: Date.now() + CACHE_TTL_MS, data: result });
   if (searchCache.size > 500) {
