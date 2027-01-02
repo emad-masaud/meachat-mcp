@@ -270,24 +270,32 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
   }
 
   const cfg = CATEGORY_CONFIG[category];
-  const primaryQuery = [query, city, cfg.keywordsAr].filter(Boolean).join(" ");
-  const secondaryQuery =
-    category === "cars"
-      ? `${query} ${city} حراج سيارات`
-      : category === "real_estate"
-        ? `${query} ${city} عقار بيوت`
-        : category === "jobs"
-          ? `${query} ${city} وظائف السعودية`
-          : `${query} ${city} حراج السوق المفتوح`;
+  const baseQ = [query, city].filter(Boolean).join(" ");
+  const queriesByCategory: Record<string, string[]> = {
+    all: [`${baseQ} حراج`, `${baseQ} السوق المفتوح السعودية`],
+    cars: [`${baseQ} حراج سيارات`, `${baseQ} موقع سيارة موتري`],
+    real_estate: [`${baseQ} عقار السعودية`, `${baseQ} بيوت السعودية`],
+    electronics: [`${baseQ} حراج`, `${baseQ} السوق المفتوح السعودية`],
+    jobs: [`وظائف ${baseQ} السعودية`, `${baseQ} وظائف بيت.كوم`],
+    furniture: [`${baseQ} حراج`, `${baseQ} السوق المفتوح السعودية`],
+  };
+  const pair = queriesByCategory[category] || queriesByCategory.all;
 
   const [batch1, batch2] = await Promise.all([
-    querySearxng(primaryQuery),
-    primaryQuery === secondaryQuery ? Promise.resolve([]) : querySearxng(secondaryQuery),
+    querySearxng(pair[0]),
+    querySearxng(pair[1]),
   ]);
 
+  const NON_SA_PREFIX = /^(jo|eg|kw|om|ae|bh|iq|lb|ly|ye|ps|sd|sy|tn|ma|dz)\./i;
   const seenUrls = new Set<string>();
   const merged = [...batch1, ...batch2].filter((item) => {
     if (!item.url || seenUrls.has(item.url)) return false;
+    try {
+      const host = new URL(item.url).hostname.replace(/^www\./, "");
+      if (NON_SA_PREFIX.test(host)) return false;
+    } catch {
+      return false;
+    }
     seenUrls.add(item.url);
     return true;
   });
