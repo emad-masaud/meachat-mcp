@@ -2,6 +2,7 @@ export interface MarketSearchRequest {
   query: string;
   country?: string;
   category?: "all" | "cars" | "real_estate" | "electronics" | "jobs" | "furniture";
+  listing_type?: "all" | "buy" | "rent";
   city?: string;
   includeValuation?: boolean;
   locale?: "ar" | "en";
@@ -21,6 +22,7 @@ export interface ExternalMarketCard {
   image_full: string;
   image_is_exact: boolean;
   category: string;
+  listing_type: "all" | "buy" | "rent";
   country: string;
   currency: string;
   extracted_price: number | null;
@@ -33,6 +35,9 @@ export interface MarketValuation {
   currency: string;
   currency_symbol_ar: string;
   currency_symbol_en: string;
+  listing_type: "all" | "buy" | "rent";
+  price_unit_ar?: string;
+  price_unit_en?: string;
   estimated_min: number | null;
   estimated_max: number | null;
   fair_market: number | null;
@@ -55,7 +60,9 @@ export interface MarketSearchResponse {
   currency: string;
   currency_symbol_ar: string;
   currency_symbol_en: string;
+  currency_symbol_svg?: string;
   category: string;
+  listing_type: "all" | "buy" | "rent";
   city: string;
   cached: boolean;
   refreshed_at: string;
@@ -111,13 +118,13 @@ export const COUNTRY_PROFILES: Record<string, CountryProfile> = {
     nameAr: "السعودية",
     nameEn: "Saudi Arabia",
     currency: "SAR",
-    symbolAr: "ر.س",
-    symbolEn: "SAR",
+    symbolAr: "⃁",
+    symbolEn: "⃁",
     cities: ["الرياض", "جدة", "الدمام", "الخبر", "مكة", "المدينة", "القصيم", "بريدة", "أبها", "تبوك", "الطائف", "الجبيل", "الأحساء", "حائل"],
     preferredDomains: {
-      all: ["haraj.com.sa", "opensooq.com", "aqar.fm", "syarah.com", "motory.com", "bayut.sa", "soum.sa", "dubizzle.sa"],
-      cars: ["haraj.com.sa", "syarah.com", "motory.com", "motoryshop.com", "dubizzle.sa", "opensooq.com", "ksacar.com", "yallamotor.com"],
-      real_estate: ["aqar.fm", "bayut.sa", "haraj.com.sa", "propertyfinder.sa", "opensooq.com"],
+      all: ["haraj.com.sa", "opensooq.com", "aqar.fm", "syarah.com", "motory.com", "bayut.sa", "soum.sa", "dubizzle.sa", "iyelo.com", "telgani.com", "key.sa", "theebonline.com", "invygo.com"],
+      cars: ["haraj.com.sa", "syarah.com", "motory.com", "motoryshop.com", "dubizzle.sa", "opensooq.com", "ksacar.com", "yallamotor.com", "iyelo.com", "telgani.com", "key.sa", "theebonline.com", "invygo.com", "ekar.me"],
+      real_estate: ["aqar.fm", "bayut.sa", "haraj.com.sa", "propertyfinder.sa", "opensooq.com", "gathern.co"],
       electronics: ["haraj.com.sa", "soum.sa", "opensooq.com", "extra.com", "jarir.com", "noon.com", "amazon.sa"],
       jobs: ["bayt.com", "indeed.com", "linkedin.com", "ewdifh.com", "wadhefa.com", "tanqeeb.com"],
       furniture: ["haraj.com.sa", "opensooq.com", "dubizzle.sa"],
@@ -663,6 +670,21 @@ const SOURCE_MAP: Array<{ match: string; ar: string; en: string; color: string }
   { match: "wadhefa.com", ar: "وظيفة", en: "Wadhefa", color: "#0F766E" },
   { match: "jarir.com", ar: "جرير", en: "Jarir", color: "#E11D48" },
   { match: "extra.com", ar: "إكسترا", en: "eXtra", color: "#0369A1" },
+  { match: "iyelo.com", ar: "يلو للتأجير", en: "Yelo Rent", color: "#CA8A04" },
+  { match: "telgani.com", ar: "تلقاني", en: "Telgani", color: "#7C3AED" },
+  { match: "key.sa", ar: "المفتاح لتأجير السيارات", en: "Key Car Rental", color: "#EA580C" },
+  { match: "theebonline.com", ar: "ذيب لتأجير السيارات", en: "Theeb Rent", color: "#0F766E" },
+  { match: "invygo.com", ar: "إنفيجو", en: "Invygo", color: "#4F46E5" },
+  { match: "ekar.me", ar: "إيكار", en: "Ekar", color: "#059669" },
+  { match: "oneclickdrive.com", ar: "OneClickDrive", en: "OneClickDrive", color: "#DC2626" },
+  { match: "gathern.co", ar: "جاذرإن", en: "Gathern", color: "#7C3AED" },
+  { match: "turo.com", ar: "Turo", en: "Turo", color: "#4F46E5" },
+  { match: "sixt.", ar: "Sixt", en: "Sixt", color: "#EA580C" },
+  { match: "hertz.", ar: "Hertz", en: "Hertz", color: "#CA8A04" },
+  { match: "rentalcars.com", ar: "Rentalcars", en: "Rentalcars", color: "#2563EB" },
+  { match: "enterprise.", ar: "Enterprise", en: "Enterprise", color: "#15803D" },
+  { match: "apartments.com", ar: "Apartments.com", en: "Apartments.com", color: "#16A34A" },
+  { match: "airbnb.", ar: "Airbnb", en: "Airbnb", color: "#E11D48" },
 ];
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -840,6 +862,7 @@ async function estimateMarketValuation(
   query: string,
   country: CountryProfile,
   category: string,
+  listingType: "all" | "buy" | "rent",
   city: string,
   cards: ExternalMarketCard[]
 ): Promise<MarketValuation | null> {
@@ -854,19 +877,31 @@ async function estimateMarketValuation(
     )
     .join("\n");
 
+  const isRent = listingType === "rent";
+  const modeGuidance = isRent
+    ? category === "cars"
+      ? "MODE: CAR RENTAL. Estimate the fair DAILY rental rate (per day) in local currency, and mention monthly rate context in the summary."
+      : category === "real_estate"
+        ? "MODE: PROPERTY RENTAL. Estimate the fair MONTHLY (or standard local yearly/monthly) rental price in local currency and set price_unit_ar/price_unit_en clearly (e.g. 'شهرياً' / '/month' or 'سنوياً' / '/year')."
+        : "MODE: ITEM RENTAL. Estimate the fair DAILY rental rate in local currency and set price_unit_ar/price_unit_en."
+    : "MODE: BUY / SALE. Estimate the fair purchase price range in local currency.";
+
   const systemPrompt = `You are a global marketplace pricing and valuation engine for MeaMart (ميامارت).
 Target market: ${country.nameEn} (${country.nameAr}), local currency: ${country.currency} (${country.symbolEn} / ${country.symbolAr}).
+${modeGuidance}
 Based on the user's query and live local marketplace listings, estimate the fair market price range in ${country.currency}.
 Return STRICT valid JSON only:
 {
   "estimated_min": number or null,
   "estimated_max": number or null,
   "fair_market": number or null,
+  "price_unit_ar": "${isRent ? "يومياً أو شهرياً أو سنوياً" : ""}",
+  "price_unit_en": "${isRent ? "/day or /month or /year" : ""}",
   "confidence": "high" | "medium" | "low",
-  "summary_ar": "جملتان مختصرتان بالعربية عن متوسط السعر في سوق ${country.nameAr} بعملة ${country.currency}",
-  "summary_en": "2 concise English sentences on fair pricing in ${country.nameEn} in ${country.currency}",
-  "barter_tip_ar": "نصيحة عملية مختصرة عن المقايضة والفرق النقدي المناسب",
-  "barter_tip_en": "Short practical trade-in / barter cash-difference tip"
+  "summary_ar": "جملتان مختصرتان بالعربية عن متوسط السعر (${isRent ? "الإيجار" : "الشراء"}) في سوق ${country.nameAr} بعملة ${country.currency}",
+  "summary_en": "2 concise English sentences on fair ${isRent ? "rental" : "market"} pricing in ${country.nameEn} in ${country.currency}",
+  "barter_tip_ar": "نصيحة عملية مختصرة",
+  "barter_tip_en": "Short practical tip"
 }`;
 
   try {
@@ -888,7 +923,7 @@ Return STRICT valid JSON only:
           { role: "system", content: systemPrompt },
           {
             role: "user",
-            content: `Query: ${query}\nCountry: ${country.nameEn} (${country.code})\nCurrency: ${country.currency}\nCategory: ${category}\nCity: ${city || country.nameEn}\nLive Market Signals:\n${snippetDigest || "No direct listings"}`,
+            content: `Query: ${query}\nListing Type: ${listingType}\nCountry: ${country.nameEn} (${country.code})\nCurrency: ${country.currency}\nCategory: ${category}\nCity: ${city || country.nameEn}\nLive Market Signals:\n${snippetDigest || "No direct listings"}`,
           },
         ],
       }),
@@ -911,6 +946,9 @@ Return STRICT valid JSON only:
       currency: country.currency,
       currency_symbol_ar: country.symbolAr,
       currency_symbol_en: country.symbolEn,
+      listing_type: listingType,
+      price_unit_ar: isRent ? String(parsed.price_unit_ar || (category === "cars" ? "يومياً" : "شهرياً")) : "",
+      price_unit_en: isRent ? String(parsed.price_unit_en || (category === "cars" ? "/day" : "/month")) : "",
       estimated_min: minVal,
       estimated_max: maxVal,
       fair_market: fairVal,
@@ -928,6 +966,135 @@ Return STRICT valid JSON only:
   }
 }
 
+function buildRentalQueries(
+  country: CountryProfile,
+  category: string,
+  baseQ: string
+): { q1: string; q2: string; qImg: string } {
+  const arabicCountries = new Set(["SA", "AE", "KW", "QA", "BH", "OM", "EG", "JO"]);
+  const isArabicMarket = arabicCountries.has(country.code);
+
+  if (category === "cars") {
+    if (country.code === "SA") {
+      return {
+        q1: `تأجير سيارات ${baseQ} السعودية يلو تلقاني ذيب`,
+        q2: `${baseQ} للايجار حراج السعودية`,
+        qImg: `تأجير ${baseQ} السعودية سيارات`,
+      };
+    }
+    if (country.code === "AE") {
+      return {
+        q1: `rent ${baseQ} UAE dubizzle oneclickdrive`,
+        q2: `تأجير ${baseQ} دبي الامارات`,
+        qImg: `rent ${baseQ} dubai uae`,
+      };
+    }
+    if (country.code === "AU") {
+      return {
+        q1: `rent ${baseQ} car hire Australia turo sixt`,
+        q2: `${baseQ} rental Australia`,
+        qImg: `hire ${baseQ} australia`,
+      };
+    }
+    if (country.code === "US") {
+      return {
+        q1: `rent ${baseQ} turo enterprise USA`,
+        q2: `${baseQ} car rental USA`,
+        qImg: `turo rent ${baseQ}`,
+      };
+    }
+    if (country.code === "GB") {
+      return {
+        q1: `rent ${baseQ} car hire UK turo sixt`,
+        q2: `${baseQ} car rental UK`,
+        qImg: `hire ${baseQ} uk`,
+      };
+    }
+    if (country.code === "TR") {
+      return {
+        q1: `kiralık ${baseQ} sahibinden turkey`,
+        q2: `rent ${baseQ} turkey`,
+        qImg: `kiralik ${baseQ} turkey`,
+      };
+    }
+    if (country.code === "DE") {
+      return {
+        q1: `${baseQ} mieten sixt germany`,
+        q2: `rent ${baseQ} germany`,
+        qImg: `${baseQ} mieten germany`,
+      };
+    }
+    return {
+      q1: isArabicMarket ? `تأجير سيارات ${baseQ} ${country.nameAr}` : `rent ${baseQ} car rental ${country.nameEn}`,
+      q2: `rent ${baseQ} ${country.nameEn} turo sixt`,
+      qImg: `rent ${baseQ} ${country.nameEn}`,
+    };
+  }
+
+  if (category === "real_estate") {
+    if (country.code === "SA") {
+      return {
+        q1: `${baseQ} للايجار عقار السعودية`,
+        q2: `${baseQ} للايجار بيوت حراج السعودية`,
+        qImg: `${baseQ} للايجار عقار السعودية`,
+      };
+    }
+    if (country.code === "AE") {
+      return {
+        q1: `${baseQ} for rent bayut propertyfinder UAE`,
+        q2: `${baseQ} للايجار دوبيزل الامارات`,
+        qImg: `${baseQ} for rent dubai uae`,
+      };
+    }
+    if (country.code === "AU") {
+      return {
+        q1: `${baseQ} for rent realestate.com.au`,
+        q2: `${baseQ} rent domain.com.au`,
+        qImg: `${baseQ} rent australia property`,
+      };
+    }
+    if (country.code === "US") {
+      return {
+        q1: `${baseQ} for rent zillow apartments.com`,
+        q2: `${baseQ} rental realtor.com`,
+        qImg: `${baseQ} apartment for rent usa`,
+      };
+    }
+    if (country.code === "GB") {
+      return {
+        q1: `${baseQ} to rent rightmove uk`,
+        q2: `${baseQ} to rent zoopla uk`,
+        qImg: `${baseQ} to rent uk rightmove`,
+      };
+    }
+    if (country.code === "DE") {
+      return {
+        q1: `${baseQ} mieten immobilienscout24.de`,
+        q2: `${baseQ} mietwohnung germany`,
+        qImg: `${baseQ} mieten immobilienscout24`,
+      };
+    }
+    if (country.code === "TR") {
+      return {
+        q1: `kiralık ${baseQ} sahibinden hepsiemlak`,
+        q2: `${baseQ} for rent turkey`,
+        qImg: `kiralik ${baseQ} sahibinden`,
+      };
+    }
+    return {
+      q1: isArabicMarket ? `${baseQ} للايجار ${country.nameAr}` : `${baseQ} for rent ${country.nameEn}`,
+      q2: `${baseQ} rent property ${country.nameEn}`,
+      qImg: `${baseQ} for rent ${country.nameEn}`,
+    };
+  }
+
+  return {
+    q1: isArabicMarket ? `${baseQ} للايجار ${country.nameAr}` : `${baseQ} for rent ${country.nameEn}`,
+    q2: isArabicMarket ? `تأجير ${baseQ} ${country.nameAr}` : `rent ${baseQ} ${country.nameEn}`,
+    qImg: isArabicMarket ? `${baseQ} للايجار ${country.nameAr}` : `rent ${baseQ} ${country.nameEn}`,
+  };
+}
+
 export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<MarketSearchResponse> {
   const query = String(req.query || "").trim().slice(0, 140);
   if (query.length < 2) {
@@ -937,23 +1104,35 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
   const country = resolveCountry(req.country);
   const validCategories = ["all", "cars", "real_estate", "electronics", "jobs", "furniture"];
   const category = req.category && validCategories.includes(req.category) ? req.category : "all";
+  const listingType: "all" | "buy" | "rent" =
+    req.listing_type === "rent" || req.listing_type === "buy" ? req.listing_type : "all";
   const city = String(req.city || "").trim().slice(0, 40);
   const locale: "ar" | "en" = req.locale === "en" ? "en" : "ar";
   const includeValuation = req.includeValuation !== false;
 
-  const cacheKey = `v2|${country.code}|${category}|${city.toLowerCase()}|${query.toLowerCase()}|${includeValuation ? 1 : 0}`;
+  const cacheKey = `v3|${country.code}|${listingType}|${category}|${city.toLowerCase()}|${query.toLowerCase()}|${includeValuation ? 1 : 0}`;
   const hit = searchCache.get(cacheKey);
   if (hit && hit.expires > Date.now()) {
     return { ...hit.data, cached: true };
   }
 
   const baseQ = [query, city].filter(Boolean).join(" ");
-  const [tpl1, tpl2] = country.queries[category] || country.queries.all;
-  const imgTpl = country.imageHint[category] || country.imageHint.all;
+  let q1: string;
+  let q2: string;
+  let qImg: string;
 
-  const q1 = tpl1.replace("{q}", baseQ);
-  const q2 = tpl2.replace("{q}", baseQ);
-  const qImg = imgTpl.replace("{q}", baseQ);
+  if (listingType === "rent" && category !== "jobs") {
+    const rq = buildRentalQueries(country, category, baseQ);
+    q1 = rq.q1;
+    q2 = rq.q2;
+    qImg = rq.qImg;
+  } else {
+    const [tpl1, tpl2] = country.queries[category] || country.queries.all;
+    const imgTpl = country.imageHint[category] || country.imageHint.all;
+    q1 = tpl1.replace("{q}", baseQ);
+    q2 = tpl2.replace("{q}", baseQ);
+    qImg = imgTpl.replace("{q}", baseQ);
+  }
 
   // Run web text search + real listing image search in parallel!
   const [webBatch1, webBatch2, imageHits] = await Promise.all([
@@ -1017,6 +1196,7 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
         image_full: im.imgFull,
         image_is_exact: true,
         category,
+        listing_type: listingType,
         country: country.code,
         currency: country.currency,
         extracted_price: price,
@@ -1092,6 +1272,7 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
         image_full: imageFull,
         image_is_exact: imageIsExact,
         category,
+        listing_type: listingType,
         country: country.code,
         currency: country.currency,
         extracted_price: price,
@@ -1108,7 +1289,7 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
     .map((x) => x.card);
 
   const valuation = includeValuation
-    ? await estimateMarketValuation(query, country, category, city, cards)
+    ? await estimateMarketValuation(query, country, category, listingType, city, cards)
     : null;
 
   const result: MarketSearchResponse = {
@@ -1120,7 +1301,9 @@ export async function runMeaMartMarketSearch(req: MarketSearchRequest): Promise<
     currency: country.currency,
     currency_symbol_ar: country.symbolAr,
     currency_symbol_en: country.symbolEn,
+    currency_symbol_svg: country.currency === "SAR" ? "https://meamart.com/saudi-riyal-symbol.svg" : undefined,
     category,
+    listing_type: listingType,
     city: city || (locale === "en" ? country.nameEn : country.nameAr),
     cached: false,
     refreshed_at: new Date().toISOString(),
